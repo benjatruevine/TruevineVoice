@@ -210,6 +210,60 @@ describe('CampaignBuilder', () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
+  it('renders the server pricing estimate on the review step from the preflight envelope', async () => {
+    // Regression: the preflight endpoint returns { pricing: {...} }; the review
+    // step must render the inner pricing, not the envelope (which has no
+    // top-level status and previously left the estimate as a placeholder).
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/preflight')) {
+          return new Response(
+            JSON.stringify({
+              valid: true,
+              eligibleContactCount: 4,
+              issues: [],
+              pricing: {
+                status: 'estimated',
+                version: 'synthetic-test-v1',
+                expiresAt: '2026-11-29T10:05:00Z',
+                currency: 'UGX',
+                charges: [{ label: 'Synthetic voice estimate', amountMinor: '150' }],
+                totalMinor: '150',
+                shortfallMinor: '0',
+                spendingCapMinor: '1000',
+                exceedsSpendingCap: false,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ ...baseCampaign, name: 'QA call' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    await mount(baseCampaign);
+
+    async function click(label: string): Promise<void> {
+      const button = [...host!.querySelectorAll('button')].find(
+        (item) => item.textContent === label,
+      )!;
+      await act(async () => button.click());
+    }
+
+    for (let i = 0; i < 4; i += 1) await click('Continue');
+    expect(host!.textContent).toContain('Review before saving');
+
+    await click('Calculate estimated cost');
+
+    expect(host!.textContent).toContain('Synthetic voice estimate');
+    expect(host!.textContent).toContain('150 UGX minor units');
+    expect(host!.textContent).toContain('Total: 150 UGX minor units');
+  });
+
   it('reports a save failure without claiming the draft was saved', async () => {
     vi.stubGlobal(
       'fetch',

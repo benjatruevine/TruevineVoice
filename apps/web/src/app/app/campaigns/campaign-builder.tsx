@@ -200,12 +200,17 @@ export function CampaignBuilder({
         { method: campaign ? 'PATCH' : 'POST', body },
       );
       if (requestId !== pricingRequestId.current) return;
-      const result = await request<PriceInfo>(`${base}/${encodeURIComponent(saved.id)}/preflight`, {
-        method: 'POST',
-        body: {},
-      });
+      const result = await request<{ pricing?: PriceInfo }>(
+        `${base}/${encodeURIComponent(saved.id)}/preflight`,
+        {
+          method: 'POST',
+          body: {},
+        },
+      );
       if (requestId !== pricingRequestId.current) return;
-      setPriceInfo(result);
+      // The preflight endpoint returns an envelope whose pricing sits under
+      // `pricing`; the editor renders that inner value, not the envelope.
+      setPriceInfo(result.pricing ?? { status: 'unavailable' });
     } catch (cause) {
       if (requestId !== pricingRequestId.current) return;
       setPriceInfo({ status: 'unavailable' });
